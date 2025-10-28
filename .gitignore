@@ -22,6 +22,15 @@ venv/
 # Environment variables
 .env
 .env.local
+*.env
+
+# Django specific
+backend/db.sqlite3
+backend/db.sqlite3-journal
+backend/staticfiles/
+backend/media/
+*.log
+local_settings.py
 
 # Build output
 dist/

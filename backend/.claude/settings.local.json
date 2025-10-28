@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python manage.py:*)",
+      "Bash(cp:*)",
+      "Read(//Users/josegalan/Documents/math-revision-platform/**)",
+      "Bash(pip install:*)",
+      "Bash(curl:*)",
+      "Bash(find:*)",
+      "WebSearch",
+      "WebFetch(domain:mathlive.io)",
+      "WebFetch(domain:cortexjs.io)",
+      "Bash(git add:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

@@ -1,0 +1,900 @@
+{% extends 'fractions_demo/base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+    /* Break out of container and create full-width layout */
+    main.container {
+        max-width: none !important;
+        padding: 0 !important;
+    }
+
+    /* Layout with permanent keyboard on right - takes 1/3 width */
+    .worksheet-container {
+        display: grid !important;
+        grid-template-columns: 2fr 1fr !important;
+        gap: 1.5rem;
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 1rem;
+        width: 100%;
+        align-items: start;
+    }
+
+    .main-content {
+        grid-column: 1 / 2;
+        min-width: 0;
+        /* Temporary debug border */
+        border: 2px solid red;
+    }
+
+    .keyboard-sidebar {
+        grid-column: 2 / 3;
+        min-width: 0;
+        /* Temporary debug border */
+        border: 2px solid blue;
+    }
+
+    @media (max-width: 1200px) {
+        .worksheet-container {
+            grid-template-columns: 1fr !important;
+        }
+        .keyboard-sidebar {
+            order: 1;
+            position: relative;
+            max-height: none;
+            grid-column: 1 / 2;
+        }
+        .main-content {
+            order: 2;
+            grid-column: 1 / 2;
+        }
+    }
+
+    .keyboard-sidebar {
+        position: sticky;
+        top: 1rem;
+        height: fit-content;
+        max-height: calc(100vh - 2rem);
+    }
+
+    .permanent-keyboard {
+        background: white;
+        border-radius: 0.75rem;
+        padding: 1.25rem;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+        border: 3px solid #E5E7EB;
+    }
+
+    /* Tabbed Interface */
+    .keyboard-tabs {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+        border-bottom: 2px solid #E5E7EB;
+        overflow-x: auto;
+    }
+
+    .keyboard-tab {
+        padding: 0.75rem 1rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #6B7280;
+        background: transparent;
+        border: none;
+        border-bottom: 3px solid transparent;
+        cursor: pointer;
+        transition: all 0.2s;
+        white-space: nowrap;
+        margin-bottom: -2px;
+    }
+
+    .keyboard-tab:hover {
+        color: #3B82F6;
+        background: #EFF6FF;
+    }
+
+    .keyboard-tab.active {
+        color: #3B82F6;
+        border-bottom-color: #3B82F6;
+        background: #EFF6FF;
+    }
+
+    .keyboard-panel {
+        display: none;
+        animation: fadeIn 0.2s ease-in;
+    }
+
+    .keyboard-panel.active {
+        display: block;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(-5px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .keyboard-grid {
+        display: grid;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+    }
+
+    .keyboard-button {
+        background: linear-gradient(135deg, #3B82F6, #8B5CF6);
+        color: white;
+        border: 2px solid #1E40AF;
+        border-radius: 0.5rem;
+        padding: 0.875rem 0.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+        text-align: center;
+        user-select: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .keyboard-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 12px rgba(59, 130, 246, 0.4);
+    }
+
+    .keyboard-button:active {
+        transform: translateY(0);
+        box-shadow: 0 2px 4px rgba(59, 130, 246, 0.4);
+    }
+
+    .keyboard-button.special {
+        background: linear-gradient(135deg, #10B981, #059669);
+        border-color: #047857;
+    }
+
+    .keyboard-button.special:hover {
+        box-shadow: 0 6px 12px rgba(16, 185, 129, 0.4);
+    }
+
+    .keyboard-button.number {
+        background: linear-gradient(135deg, #6366F1, #8B5CF6);
+        border-color: #4F46E5;
+    }
+
+    .keyboard-button.number:hover {
+        box-shadow: 0 6px 12px rgba(99, 102, 241, 0.4);
+    }
+
+    .keyboard-button.operator {
+        background: linear-gradient(135deg, #F59E0B, #D97706);
+        border-color: #B45309;
+    }
+
+    .keyboard-button.operator:hover {
+        box-shadow: 0 6px 12px rgba(245, 158, 11, 0.4);
+    }
+
+    .keyboard-button small {
+        font-size: 0.625rem;
+        opacity: 0.8;
+        display: block;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="worksheet-container" style="position: relative; z-index: 10;">
+    <!-- Main content area -->
+    <div class="main-content">
+    <!-- Worksheet Header -->
+    <div class="arcade-card bg-white rounded-lg shadow-xl p-6 mb-6">
+        <div class="flex justify-between items-center">
+            <div>
+                <h2 class="text-2xl font-bold text-gray-800">
+                    {{ worksheet.get_topic_display }}
+                </h2>
+                <p class="text-gray-600">
+                    Difficulty: <span class="font-bold text-blue-600">{{ worksheet.get_difficulty_display }}</span> |
+                    Questions: <span class="font-bold text-purple-600">{{ worksheet.num_questions }}</span>
+                </p>
+            </div>
+            <div class="text-right">
+                <div class="text-sm text-gray-600">Progress</div>
+                <div class="text-2xl font-bold" id="progress-text">0 / {{ worksheet.num_questions }}</div>
+            </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="mt-4 arcade-progress">
+            <div id="progress-bar" class="arcade-progress-fill" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <!-- Questions Container -->
+    <div id="questions-container">
+        {% for question in questions %}
+        <div class="question-card arcade-card bg-white rounded-lg shadow-xl p-8 mb-6 {% if not forloop.first %}hidden{% endif %}"
+             data-question-number="{{ forloop.counter0 }}">
+
+            <div class="flex justify-between items-start mb-6">
+                <div class="flex-1">
+                    <div class="text-sm font-bold text-blue-600 mb-2">
+                        QUESTION {{ forloop.counter }} of {{ worksheet.num_questions }}
+                    </div>
+                    <div class="text-3xl mb-4" id="question-{{ forloop.counter0 }}">
+                        <!-- Rendered by KaTeX -->
+                    </div>
+                    <script>
+                        document.addEventListener('DOMContentLoaded', function() {
+                            katex.render("{{ question.question_latex|escapejs }}",
+                                       document.getElementById('question-{{ forloop.counter0 }}'),
+                                       { displayMode: true, throwOnError: false });
+                        });
+                    </script>
+                </div>
+
+                <button class="arcade-button-small bg-gradient-to-r from-purple-500 to-pink-500"
+                        onclick="showTutorHelp({{ forloop.counter0 }})">
+                    🎓 GET HELP
+                </button>
+            </div>
+
+            <!-- Working Out Area -->
+            <div class="mb-6">
+                <label class="block text-sm font-bold text-gray-700 mb-2 uppercase">
+                    📝 Working Out (Show your work)
+                </label>
+                <textarea id="working-{{ forloop.counter0 }}"
+                          class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 resize-none"
+                          rows="4"
+                          placeholder="Write your working here... (optional)"></textarea>
+            </div>
+
+            <!-- Answer Input with MathLive -->
+            <div class="mb-6">
+                <label class="block text-sm font-bold text-gray-700 mb-2 uppercase">
+                    ✏️ Final Answer
+                </label>
+                <math-field id="answer-{{ forloop.counter0 }}"
+                           class="math-field-custom"
+                           virtual-keyboard-mode="off">
+                </math-field>
+                <p class="text-xs text-gray-500 mt-1">Use the keyboard on the right to enter your answer →</p>
+            </div>
+
+            <!-- Check Answer Button -->
+            <div class="flex gap-4">
+                <button onclick="checkAnswer({{ forloop.counter0 }})"
+                        class="arcade-button flex-1">
+                    ✅ CHECK ANSWER
+                </button>
+
+                {% if not forloop.last %}
+                <button onclick="nextQuestion({{ forloop.counter0 }})"
+                        class="arcade-button-secondary hidden next-button"
+                        data-question="{{ forloop.counter0 }}">
+                    ➡️ NEXT
+                </button>
+                {% else %}
+                <button onclick="finishWorksheet()"
+                        class="arcade-button-secondary hidden next-button"
+                        data-question="{{ forloop.counter0 }}">
+                    🏁 FINISH
+                </button>
+                {% endif %}
+            </div>
+
+            <!-- Result Display -->
+            <div id="result-{{ forloop.counter0 }}" class="hidden mt-6"></div>
+        </div>
+        {% endfor %}
+    </div>
+    </div><!-- end main-content -->
+
+    <!-- Permanent Keyboard Sidebar with Tabs -->
+    <div class="keyboard-sidebar">
+        <div class="permanent-keyboard">
+            <h3 class="font-bold text-gray-800 mb-3 text-center text-lg">🎹 MATH KEYBOARD</h3>
+
+            <!-- Tabs -->
+            <div class="keyboard-tabs">
+                <button class="keyboard-tab active" onclick="switchKeyboardTab('numbers')" data-tab="numbers">
+                    🔢 Numbers
+                </button>
+                <button class="keyboard-tab" onclick="switchKeyboardTab('fractions')" data-tab="fractions">
+                    🍕 Fractions
+                </button>
+                <button class="keyboard-tab" onclick="switchKeyboardTab('symbols')" data-tab="symbols">
+                    ⚡ Symbols
+                </button>
+            </div>
+
+            <!-- Panel 1: Numbers & Basic Operations -->
+            <div id="panel-numbers" class="keyboard-panel active">
+                <div class="text-xs text-gray-600 mb-3 text-center">Numbers and basic operations</div>
+
+                <!-- Number Grid -->
+                <div class="keyboard-grid" style="grid-template-columns: repeat(3, 1fr);">
+                    <button class="keyboard-button number" onmousedown="return insertText('7');">7</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('8');">8</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('9');">9</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('4');">4</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('5');">5</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('6');">6</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('1');">1</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('2');">2</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('3');">3</button>
+                    <button class="keyboard-button number" onmousedown="return insertText('0');" style="grid-column: span 2;">0</button>
+                    <button class="keyboard-button number" onmousedown="return insertLatex('.');">.</button>
+                </div>
+
+                <!-- Operations -->
+                <div class="mt-3 text-xs font-bold text-gray-700 mb-2">OPERATIONS</div>
+                <div class="keyboard-grid" style="grid-template-columns: repeat(4, 1fr);">
+                    <button class="keyboard-button operator" onmousedown="insertLatex('+', event); return false;">+</button>
+                    <button class="keyboard-button operator" onmousedown="insertLatex('-', event); return false;">−</button>
+                    <button class="keyboard-button operator" onmousedown="insertLatex('\\times', event); return false;">×</button>
+                    <button class="keyboard-button operator" onmousedown="insertLatex('\\div', event); return false;">÷</button>
+                </div>
+
+                <!-- Parentheses & Controls -->
+                <div class="keyboard-grid mt-3" style="grid-template-columns: repeat(3, 1fr);">
+                    <button class="keyboard-button" onmousedown="insertLatex('(', event); return false;">(</button>
+                    <button class="keyboard-button" onmousedown="insertLatex(')', event); return false;">)</button>
+                    <button class="keyboard-button special" onmousedown="deleteBackward(event); return false;" title="Backspace">⌫</button>
+                </div>
+            </div>
+
+            <!-- Panel 2: Fractions & Powers -->
+            <div id="panel-fractions" class="keyboard-panel">
+                <div class="text-xs text-gray-600 mb-3 text-center">Fractions and exponents</div>
+
+                <!-- Fraction Operations -->
+                <div class="keyboard-grid" style="grid-template-columns: repeat(2, 1fr);">
+                    <button class="keyboard-button special" onmousedown="insertLatex('\\frac{#0}{#1}', event); return false;" title="Fraction">
+                        <div>
+                            <div style="font-size: 1.25rem;">a/b</div>
+                            <small>Fraction</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button special" onmousedown="insertLatex('\\sqrt{#0}', event); return false;" title="Square root">
+                        <div>
+                            <div style="font-size: 1.5rem;">√</div>
+                            <small>Square Root</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button special" onmousedown="insertLatex('#0^{#1}', event); return false;" title="Power">
+                        <div>
+                            <div>x<sup style="font-size: 0.75em;">n</sup></div>
+                            <small>Power</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button special" onmousedown="insertLatex('#0_{#1}', event); return false;" title="Subscript">
+                        <div>
+                            <div>x<sub style="font-size: 0.75em;">n</sub></div>
+                            <small>Subscript</small>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Quick Numbers for Fractions -->
+                <div class="mt-3 text-xs font-bold text-gray-700 mb-2">QUICK NUMBERS</div>
+                <div class="keyboard-grid" style="grid-template-columns: repeat(4, 1fr);">
+                    <button class="keyboard-button number" onmousedown="insertText('1', event); return false;">1</button>
+                    <button class="keyboard-button number" onmousedown="insertText('2', event); return false;">2</button>
+                    <button class="keyboard-button number" onmousedown="insertText('3', event); return false;">3</button>
+                    <button class="keyboard-button number" onmousedown="insertText('4', event); return false;">4</button>
+                    <button class="keyboard-button number" onmousedown="insertText('5', event); return false;">5</button>
+                    <button class="keyboard-button number" onmousedown="insertText('6', event); return false;">6</button>
+                    <button class="keyboard-button number" onmousedown="insertText('7', event); return false;">7</button>
+                    <button class="keyboard-button number" onmousedown="insertText('8', event); return false;">8</button>
+                </div>
+
+                <div class="keyboard-grid mt-3" style="grid-template-columns: repeat(2, 1fr);">
+                    <button class="keyboard-button operator" onmousedown="insertLatex('+', event); return false;">+</button>
+                    <button class="keyboard-button special" onmousedown="deleteBackward(event); return false;">⌫</button>
+                </div>
+            </div>
+
+            <!-- Panel 3: Comparison & Special Symbols -->
+            <div id="panel-symbols" class="keyboard-panel">
+                <div class="text-xs text-gray-600 mb-3 text-center">Comparison and special symbols</div>
+
+                <!-- Comparison Operators -->
+                <div class="text-xs font-bold text-gray-700 mb-2">COMPARISON</div>
+                <div class="keyboard-grid" style="grid-template-columns: repeat(3, 1fr);">
+                    <button class="keyboard-button" onmousedown="insertLatex('\\lt', event); return false;" title="Less than">
+                        <div>
+                            <div style="font-size: 1.5rem;">&lt;</div>
+                            <small>Less than</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button" onmousedown="insertLatex('=', event); return false;" title="Equal">
+                        <div>
+                            <div style="font-size: 1.5rem;">=</div>
+                            <small>Equal</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button" onmousedown="insertLatex('\\gt', event); return false;" title="Greater than">
+                        <div>
+                            <div style="font-size: 1.5rem;">&gt;</div>
+                            <small>Greater than</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button" onmousedown="insertLatex('\\le', event); return false;" title="Less or equal">
+                        <div>
+                            <div style="font-size: 1.5rem;">≤</div>
+                            <small>Less/Equal</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button" onmousedown="insertLatex('\\ne', event); return false;" title="Not equal">
+                        <div>
+                            <div style="font-size: 1.5rem;">≠</div>
+                            <small>Not Equal</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button" onmousedown="insertLatex('\\ge', event); return false;" title="Greater or equal">
+                        <div>
+                            <div style="font-size: 1.5rem;">≥</div>
+                            <small>Greater/Equal</small>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Greek Letters & Special -->
+                <div class="mt-3 text-xs font-bold text-gray-700 mb-2">SPECIAL SYMBOLS</div>
+                <div class="keyboard-grid" style="grid-template-columns: repeat(3, 1fr);">
+                    <button class="keyboard-button" onmousedown="insertLatex('\\pi', event); return false;">
+                        <div>
+                            <div style="font-size: 1.5rem;">π</div>
+                            <small>Pi</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button" onmousedown="insertLatex('\\pm', event); return false;">
+                        <div>
+                            <div style="font-size: 1.5rem;">±</div>
+                            <small>Plus/Minus</small>
+                        </div>
+                    </button>
+                    <button class="keyboard-button" onmousedown="insertLatex('\\infty', event); return false;">
+                        <div>
+                            <div style="font-size: 1.5rem;">∞</div>
+                            <small>Infinity</small>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="keyboard-grid mt-3" style="grid-template-columns: 1fr;">
+                    <button class="keyboard-button special" onmousedown="deleteBackward(event); return false;">⌫ Backspace</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div><!-- end worksheet-container -->
+
+<!-- AI Tutor Modal -->
+<div id="tutor-modal" class="modal hidden">
+    <div class="modal-content arcade-card bg-white rounded-lg p-6">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-2xl font-bold">🎓 AI TUTOR</h3>
+            <button onclick="closeTutorModal()" class="text-3xl hover:text-red-500">&times;</button>
+        </div>
+        <div id="tutor-content" class="space-y-4">
+            <!-- Populated by JavaScript -->
+        </div>
+    </div>
+</div>
+
+<script>
+const worksheetData = {
+    id: {{ worksheet.id }},
+    questions: {{ questions_json|safe }}
+};
+
+let currentQuestion = 0;
+let correctAnswers = 0;
+
+// Track currently active math field
+let activeMathField = null;
+
+// Auto-focus on the current question's math field
+function setActiveMathField(questionNum) {
+    const mathField = document.getElementById(`answer-${questionNum}`);
+    console.log('Setting active math field:', questionNum, mathField);
+    if (mathField) {
+        activeMathField = mathField;
+        // Ensure the math field is ready
+        if (typeof mathField.focus === 'function') {
+            mathField.focus();
+        }
+    }
+}
+
+// Initialize first question field as active
+document.addEventListener('DOMContentLoaded', () => {
+    // Wait a bit for MathLive to fully initialize
+    setTimeout(() => {
+        setActiveMathField(0);
+        console.log('Math field initialized:', activeMathField);
+    }, 500);
+});
+
+// Keyboard button functions
+function insertLatex(latex) {
+    console.log('insertLatex called:', latex, 'activeMathField:', activeMathField);
+
+    if (!activeMathField) {
+        console.log('No active field, setting to currentQuestion:', currentQuestion);
+        setActiveMathField(currentQuestion);
+    }
+
+    if (activeMathField) {
+        try {
+            console.log('About to insert into field:', activeMathField.id);
+
+            // MathLive's executeCommand method
+            activeMathField.executeCommand(['insert', latex]);
+
+            console.log('Successfully inserted:', latex);
+            console.log('Current field value:', activeMathField.value);
+        } catch (e) {
+            console.error('Error inserting latex:', e);
+            console.error('Error details:', e.message, e.stack);
+        }
+    } else {
+        console.error('No active math field found after setActiveMathField!');
+    }
+
+    return false; // Prevent default button behavior
+}
+
+function insertText(text) {
+    console.log('insertText called:', text);
+    return insertLatex(text); // Just use insertLatex for consistency
+}
+
+function deleteBackward() {
+    console.log('deleteBackward called');
+
+    if (!activeMathField) {
+        setActiveMathField(currentQuestion);
+    }
+
+    if (activeMathField) {
+        try {
+            activeMathField.executeCommand('deleteBackward');
+            console.log('Deleted, current value:', activeMathField.value);
+        } catch (e) {
+            console.error('Error deleting:', e);
+        }
+    }
+
+    return false; // Prevent default button behavior
+}
+
+// Update active field when user clicks on a math field
+document.addEventListener('click', (e) => {
+    if (e.target.tagName === 'MATH-FIELD') {
+        activeMathField = e.target;
+        console.log('Math field clicked, set as active');
+    }
+});
+
+// Also update when user focuses on a math field
+document.addEventListener('focusin', (e) => {
+    if (e.target.tagName === 'MATH-FIELD') {
+        activeMathField = e.target;
+        console.log('Math field focused, set as active');
+    }
+});
+
+// Keyboard tab switching
+function switchKeyboardTab(tabName) {
+    // Hide all panels
+    document.querySelectorAll('.keyboard-panel').forEach(panel => {
+        panel.classList.remove('active');
+    });
+
+    // Deactivate all tabs
+    document.querySelectorAll('.keyboard-tab').forEach(tab => {
+        tab.classList.remove('active');
+    });
+
+    // Show selected panel
+    document.getElementById(`panel-${tabName}`).classList.add('active');
+
+    // Activate selected tab
+    document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+}
+
+async function checkAnswer(questionNum) {
+    const mathField = document.getElementById(`answer-${questionNum}`);
+    const workingOut = document.getElementById(`working-${questionNum}`).value;
+    const answer = mathField.value;
+
+    if (!answer || answer.trim() === '') {
+        alert('Please enter an answer!');
+        return;
+    }
+
+    try {
+        const response = await fetch('{% url "fractions_demo:check_answer" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                worksheet_id: worksheetData.id,
+                question_number: questionNum,
+                answer: answer,
+                working_out: workingOut
+            })
+        });
+
+        const data = await response.json();
+        displayResult(questionNum, data);
+
+    } catch (error) {
+        alert('Error checking answer: ' + error);
+    }
+}
+
+function displayResult(questionNum, data) {
+    const resultDiv = document.getElementById(`result-${questionNum}`);
+    const nextButton = document.querySelector(`.next-button[data-question="${questionNum}"]`);
+
+    if (data.correct) {
+        window.arcade.playSound('correct');
+        correctAnswers++;
+
+        resultDiv.innerHTML = `
+            <div class="bg-green-100 border-4 border-green-500 rounded-lg p-6 animate-bounce-in">
+                <div class="flex items-center gap-4">
+                    <div class="text-6xl">✅</div>
+                    <div>
+                        <div class="text-2xl font-bold text-green-700">CORRECT!</div>
+                        <div class="text-green-600">+${data.points_earned} points! 🎉</div>
+                        ${data.leveled_up ? '<div class="text-yellow-600 font-bold">🎊 LEVEL UP! 🎊</div>' : ''}
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // Update HUD
+        document.getElementById('user-points').textContent = data.total_points;
+        document.getElementById('user-level').textContent = data.level;
+        document.getElementById('user-coins').textContent = data.coins;
+
+        if (data.leveled_up) {
+            window.arcade.showAchievement({
+                title: `LEVEL ${data.level} REACHED!`,
+                icon: '🏆',
+                description: 'Keep going!'
+            });
+        }
+    } else {
+        window.arcade.playSound('incorrect');
+
+        resultDiv.innerHTML = `
+            <div class="bg-red-100 border-4 border-red-500 rounded-lg p-6">
+                <div class="flex items-center gap-4 mb-4">
+                    <div class="text-6xl">❌</div>
+                    <div>
+                        <div class="text-2xl font-bold text-red-700">Not quite right</div>
+                        <div class="text-red-600">The correct answer is:</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded p-4 text-center text-2xl mb-4" id="correct-answer-${questionNum}"></div>
+                <button onclick="showSolution(${questionNum})" class="arcade-button-small w-full bg-gradient-to-r from-blue-500 to-blue-600">
+                    📖 SHOW SOLUTION
+                </button>
+                <div id="solution-${questionNum}" class="hidden mt-4"></div>
+            </div>
+        `;
+
+        katex.render(data.correct_answer,
+                    document.getElementById(`correct-answer-${questionNum}`),
+                    { displayMode: true });
+    }
+
+    resultDiv.classList.remove('hidden');
+    nextButton.classList.remove('hidden');
+
+    // Update progress
+    updateProgress();
+}
+
+function showSolution(questionNum) {
+    const solutionDiv = document.getElementById(`solution-${questionNum}`);
+    const question = worksheetData.questions[questionNum];
+
+    let solutionHTML = '<div class="bg-blue-50 rounded-lg p-4 space-y-4">';
+    solutionHTML += '<h4 class="font-bold text-lg text-blue-800 mb-3">📚 Step-by-Step Solution:</h4>';
+
+    if (question.worked_solution_steps && question.worked_solution_steps.length > 0) {
+        question.worked_solution_steps.forEach((step, index) => {
+            solutionHTML += `
+                <div class="bg-white rounded p-4 border-l-4 border-blue-500">
+                    <div class="font-bold text-blue-700 mb-2">Step ${step.step}: ${step.description}</div>
+                    ${step.visual ? `<div class="text-sm text-gray-600 mb-2 italic">💡 ${step.visual}</div>` : ''}
+                    <div class="math-display" id="step-latex-${questionNum}-${index}"></div>
+                </div>
+            `;
+        });
+    } else {
+        solutionHTML += `<div class="text-gray-600">${question.worked_solution || 'Solution not available'}</div>`;
+    }
+
+    solutionHTML += '</div>';
+    solutionDiv.innerHTML = solutionHTML;
+    solutionDiv.classList.remove('hidden');
+
+    // Render LaTeX for each step
+    if (question.worked_solution_steps) {
+        question.worked_solution_steps.forEach((step, index) => {
+            const element = document.getElementById(`step-latex-${questionNum}-${index}`);
+            if (element) {
+                katex.render(step.latex, element, { displayMode: true });
+            }
+        });
+    }
+}
+
+async function showTutorHelp(questionNum) {
+    const question = worksheetData.questions[questionNum];
+    const modal = document.getElementById('tutor-modal');
+    const content = document.getElementById('tutor-content');
+
+    modal.classList.remove('hidden');
+    content.innerHTML = '<div class="text-center"><div class="arcade-spinner"></div><p class="mt-4">AI Tutor is thinking...</p></div>';
+
+    try {
+        const response = await fetch('{% url "fractions_demo:get_tutor_help" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                worksheet_id: worksheetData.id,
+                question_number: questionNum,
+                question_latex: question.question_latex,
+                question_text: question.question_text
+            })
+        });
+
+        const data = await response.json();
+
+        if (data.success && data.help) {
+            const help = data.help;
+
+            // Show source status
+            let sourceIndicator = '';
+            if (data.source === 'database') {
+                sourceIndicator = '<span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">💾 Saved</span>';
+            } else if (data.source === 'ai_generated') {
+                sourceIndicator = '<span class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">🤖 AI Generated</span>';
+            }
+
+            content.innerHTML = `
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div class="text-6xl">${help.emoji}</div>
+                        ${sourceIndicator}
+                    </div>
+
+                    <div class="bg-blue-50 rounded-lg p-4">
+                        <h4 class="font-bold text-blue-800 mb-2">💬 Simple Explanation</h4>
+                        <div class="text-gray-700" id="explanation-content"></div>
+                    </div>
+
+                    <div class="bg-purple-50 rounded-lg p-4">
+                        <h4 class="font-bold text-purple-800 mb-2">🍕 Visual Representation</h4>
+                        <pre class="text-gray-700 font-mono text-sm whitespace-pre-wrap bg-white p-3 rounded border border-purple-200">${escapeHtml(help.visual)}</pre>
+                    </div>
+
+                    <div class="bg-green-50 rounded-lg p-4">
+                        <h4 class="font-bold text-green-800 mb-2">➡️ Next Step</h4>
+                        <div class="text-gray-700" id="next-step-content"></div>
+                    </div>
+                </div>
+            `;
+
+            // Render explanation and next step with LaTeX support
+            renderTextWithLatex(help.explanation, 'explanation-content');
+            renderTextWithLatex(help.next_step, 'next-step-content');
+        }
+    } catch (error) {
+        content.innerHTML = '<div class="text-red-600">Sorry, tutor is unavailable right now!</div>';
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function renderTextWithLatex(text, elementId) {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+
+    // Split text by LaTeX patterns like \frac{}{}, numbers/fractions
+    const latexPattern = /\\frac\{[^}]+\}\{[^}]+\}|\d+\/\d+/g;
+    const parts = [];
+    let lastIndex = 0;
+    let match;
+
+    while ((match = latexPattern.exec(text)) !== null) {
+        // Add text before match
+        if (match.index > lastIndex) {
+            parts.push({ type: 'text', content: text.substring(lastIndex, match.index) });
+        }
+        // Add LaTeX match
+        parts.push({ type: 'latex', content: match[0] });
+        lastIndex = match.index + match[0].length;
+    }
+
+    // Add remaining text
+    if (lastIndex < text.length) {
+        parts.push({ type: 'text', content: text.substring(lastIndex) });
+    }
+
+    // If no LaTeX found, just show text
+    if (parts.length === 0) {
+        element.textContent = text;
+        return;
+    }
+
+    // Build HTML with inline LaTeX
+    element.innerHTML = '';
+    parts.forEach(part => {
+        if (part.type === 'text') {
+            element.appendChild(document.createTextNode(part.content));
+        } else {
+            const span = document.createElement('span');
+            span.className = 'inline-katex';
+            try {
+                katex.render(part.content, span, { displayMode: false, throwOnError: false });
+            } catch (e) {
+                span.textContent = part.content;
+            }
+            element.appendChild(span);
+        }
+    });
+}
+
+function closeTutorModal() {
+    document.getElementById('tutor-modal').classList.add('hidden');
+}
+
+function nextQuestion(questionNum) {
+    document.querySelector(`.question-card[data-question-number="${questionNum}"]`).classList.add('hidden');
+    document.querySelector(`.question-card[data-question-number="${questionNum + 1}"]`).classList.remove('hidden');
+    currentQuestion = questionNum + 1;
+    setActiveMathField(currentQuestion);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function updateProgress() {
+    const answered = document.querySelectorAll('.next-button:not(.hidden)').length;
+    const total = {{ worksheet.num_questions }};
+    const percentage = (answered / total) * 100;
+
+    document.getElementById('progress-text').textContent = `${answered} / ${total}`;
+    document.getElementById('progress-bar').style.width = percentage + '%';
+}
+
+function finishWorksheet() {
+    window.arcade.showAchievement({
+        title: 'WORKSHEET COMPLETE!',
+        icon: '🎊',
+        description: `You got ${correctAnswers} out of {{ worksheet.num_questions }} correct!`
+    });
+
+    setTimeout(() => {
+        window.location.href = '{% url "fractions_demo:progress" %}';
+    }, 2000);
+}
+</script>
+
+{% endblock %}

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple LaTeX Input Test</title>
+
+    <!-- KaTeX -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .input-area {
+            border: 2px solid #ddd;
+            padding: 20px;
+            border-radius: 8px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 15px;
+            font-size: 1rem;
+            font-family: monospace;
+            border: 2px solid #3B82F6;
+            border-radius: 8px;
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        .preview {
+            margin-top: 15px;
+            padding: 20px;
+            background: #f0f9ff;
+            border: 2px solid #3B82F6;
+            border-radius: 8px;
+            min-height: 80px;
+            font-size: 1.5rem;
+        }
+
+        .keyboard-area {
+            border: 2px solid #ddd;
+            padding: 20px;
+            border-radius: 8px;
+        }
+
+        .keyboard-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .key-button {
+            padding: 12px;
+            font-size: 1rem;
+            border: 2px solid #3B82F6;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .key-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        .key-button:active {
+            transform: translateY(0);
+        }
+
+        .key-button.large {
+            grid-column: span 3;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <h1>✅ Simple LaTeX Input with Visual Preview</h1>
+    <p>This approach uses a textarea for input and KaTeX for visual display.</p>
+
+    <div class="container">
+        <div class="input-area">
+            <h3>LaTeX Input</h3>
+            <textarea id="latex-input" placeholder="Type LaTeX or click buttons..."></textarea>
+
+            <h3 style="margin-top: 20px;">Visual Preview</h3>
+            <div class="preview" id="preview">Type something...</div>
+        </div>
+
+        <div class="keyboard-area">
+            <h3>Math Keyboard</h3>
+            <div class="keyboard-grid">
+                <button class="key-button" onclick="insertText('7')">7</button>
+                <button class="key-button" onclick="insertText('8')">8</button>
+                <button class="key-button" onclick="insertText('9')">9</button>
+
+                <button class="key-button" onclick="insertText('4')">4</button>
+                <button class="key-button" onclick="insertText('5')">5</button>
+                <button class="key-button" onclick="insertText('6')">6</button>
+
+                <button class="key-button" onclick="insertText('1')">1</button>
+                <button class="key-button" onclick="insertText('2')">2</button>
+                <button class="key-button" onclick="insertText('3')">3</button>
+
+                <button class="key-button" onclick="insertText('0')">0</button>
+                <button class="key-button" onclick="insertText('+')">+</button>
+                <button class="key-button" onclick="insertText('-')">−</button>
+
+                <button class="key-button" onclick="insertText('\\frac{}{}')" title="Fraction">a/b</button>
+                <button class="key-button" onclick="insertText('\\sqrt{}')" title="Square root">√</button>
+                <button class="key-button" onclick="insertText('^{}')" title="Power">x^y</button>
+
+                <button class="key-button" onclick="insertText('\\times')">×</button>
+                <button class="key-button" onclick="insertText('\\div')">÷</button>
+                <button class="key-button" onclick="insertText('=')">=</button>
+
+                <button class="key-button" onclick="insertText('(')">(</button>
+                <button class="key-button" onclick="insertText(')')">)</button>
+                <button class="key-button" onclick="clearInput()">Clear</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const input = document.getElementById('latex-input');
+        const preview = document.getElementById('preview');
+
+        // Update preview when typing
+        input.addEventListener('input', updatePreview);
+
+        function updatePreview() {
+            const latex = input.value.trim();
+
+            if (!latex) {
+                preview.textContent = 'Type something...';
+                return;
+            }
+
+            try {
+                katex.render(latex, preview, {
+                    throwOnError: false,
+                    displayMode: true
+                });
+                console.log('✅ Rendered:', latex);
+            } catch (e) {
+                preview.textContent = 'Invalid LaTeX: ' + latex;
+                console.error('❌ Render error:', e);
+            }
+        }
+
+        function insertText(text) {
+            console.log('🔵 Inserting:', text);
+
+            // Get cursor position
+            const start = input.selectionStart;
+            const end = input.selectionEnd;
+            const currentValue = input.value;
+
+            // Insert at cursor position
+            const newValue = currentValue.substring(0, start) + text + currentValue.substring(end);
+            input.value = newValue;
+
+            // Move cursor after inserted text
+            const newCursorPos = start + text.length;
+            input.setSelectionRange(newCursorPos, newCursorPos);
+
+            // Focus back to input
+            input.focus();
+
+            // Update preview
+            updatePreview();
+
+            console.log('✅ Inserted. New value:', input.value);
+        }
+
+        function clearInput() {
+            input.value = '';
+            updatePreview();
+            input.focus();
+        }
+
+        // Initial render
+        updatePreview();
+    </script>
+</body>
+</html>

@@ -13,7 +13,19 @@
       "Bash(git commit:*)",
       "Bash(git push:*)",
       "Bash(cat:*)",
-      "Bash(git ls-tree:*)"
+      "Bash(git ls-tree:*)",
+      "Bash(gh repo create:*)",
+      "Bash(git config:*)",
+      "Bash(git remote:*)",
+      "Bash(git log:*)",
+      "Bash(chmod:*)",
+      "Bash(tree:*)",
+      "Bash(python manage.py:*)",
+      "Bash(python3 manage.py startapp:*)",
+      "Bash(mkdir:*)",
+      "Bash(python3:*)",
+      "Bash(pip3 install:*)",
+      "Bash(pip3 show:*)"
     ],
     "deny": [],
     "ask": []

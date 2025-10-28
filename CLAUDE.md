@@ -4,60 +4,73 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Interactive Math Revision Platform with arcade-style UI for UK curriculum students (KS3/KS4). Built as a pure static website using vanilla JavaScript, KaTeX for LaTeX rendering, and MathLive for interactive math input. No build process or server-side logic required.
+Interactive Math Revision Platform for UK curriculum students (KS3/KS4). Pure static website using vanilla JavaScript, KaTeX for LaTeX rendering, and MathLive for interactive math input. Zero build process - all dependencies via CDN.
 
-**Two primary interfaces:**
-1. **Math Arcade** (index.html, arcade.html) - Worksheet selection with game-themed cards
-2. **Worksheet Player** (worksheet.html) - Interactive problem solver with real-time answer validation
+**Architecture:** Client-side only, JSON-driven worksheet system with arcade-style UI.
 
-**URL Structure:** Worksheets load via query parameter: `worksheet.html?id=worksheet-name` (matches JSON filename without extension)
+**Two interfaces:**
+1. **Math Arcade** (index.html, arcade.html) - Worksheet gallery
+2. **Worksheet Player** (worksheet.html?id=worksheet-name) - Interactive problem solver
 
-## Core Architecture
+**Deployment:** DigitalOcean App Platform, serves `/public/` directory (mirrors root structure). Config: `.do/app.yaml`
 
-### Critical Data Flow (Cross-Component)
+## Core Data Flow
 
-1. **Worksheet Loading Chain:**
-   - URL parameter → `worksheet-loader.js:loadWorksheet()` → fetches `/worksheets/{id}.json`
-   - JSON questions → `renderQuestion()` → creates DOM structure with KaTeX-rendered prompts
-   - For each question: determines input type based on `marking.method`
+Understanding the cross-component flow is critical for modifications:
 
-2. **Input Field Creation (Method-Dependent Logic):**
-   - `marking.method: "solution_set"` with `answer.roots` array → **dual fields** (x₁ and x₂) via `mathlive-handler.js:createDualFieldQuestion()`
-   - All other methods → single MathLive field via `createMathField()`
-   - **Work area** (optional scratchpad) is created for all questions, shares same keyboard as answer field
+1. **URL → Worksheet Loading:**
+   ```
+   worksheet.html?id=quadratic-demo
+   → worksheet-loader.js:loadWorksheet()
+   → fetch('/worksheets/quadratic-demo.json')
+   → renderQuestion() for each question
+   ```
 
-3. **Answer Validation Flow:**
-   - Student clicks "Check" button → `checkAnswer(questionIndex)`
-   - Retrieves LaTeX value(s) from MathLive field(s) via `mathLiveHandler.getValue()`
-   - Passes to `AnswerChecker.check()` with `marking.method` and `tolerance`
-   - Result → visual feedback via `.correct`/`.incorrect` CSS classes on MathLive fields
+2. **Question Rendering (Method-Based Branching):**
+   ```
+   marking.method: "solution_set" + answer.roots: [x1, x2]
+   → mathlive-handler.js:createDualFieldQuestion()
+   → generates x₁ and x₂ input fields with synchronized keyboard
 
-### Key Components
+   All other marking methods
+   → createMathField()
+   → single MathLive field
+   ```
 
-**Worksheet System** (`js/worksheet-loader.js`)
-- **Global state:** `currentWorksheet`, `studentAnswers`, `questionStatus` objects
-- **Rendering:** Dynamically generates question cards with KaTeX-rendered LaTeX
-- **Progress tracking:** Updates status badges and progress bar based on `questionStatus`
-- **Two validation modes:** Individual question checking vs. full worksheet submission
+   **Critical:** The presence of `answer.roots` array + `marking.method: "solution_set"` triggers dual-field UI automatically.
 
-**MathLive Handler** (`js/mathlive-handler.js`)
-- **Registry pattern:** Maintains `Map` of field IDs → MathLive instances
-- **6 custom virtual keyboards:** Registered globally via `window.mathVirtualKeyboard.layouts`
-  - KS3/KS4, Algebra, Quadratic (with formula templates), Calculus, Inequalities, Basic
-- **Dual-field support:** Special handling for quadratic equations (x₁/x₂) with synchronized keyboards
-- **Visual feedback:** Applies CSS classes directly to MathLive elements
+3. **Answer Validation Chain:**
+   ```
+   Click "Check" button
+   → worksheet-loader.js:checkAnswer(index)
+   → mathLiveHandler.getValue() (retrieves LaTeX from field(s))
+   → AnswerChecker.check(latex, correctAnswer, method, tolerance)
+   → mathlive-handler.js:applyFeedback() (sets .correct/.incorrect CSS)
+   ```
 
-**Answer Checker** (`js/answer-checker.js`)
-- **5 marking methods:**
-  - `fraction_equivalence`: Parses LaTeX fractions and compares decimal values
-  - `numeric_equal`: Numeric comparison with configurable tolerance
-  - `solution_pair`: Validates (x,y) coordinate pairs
-  - `solution_set`: Validates unordered sets of roots (for quadratics)
-  - `exact`: LaTeX string normalization and comparison
-- **Alternative answers:** Checks `answer.alt` array if primary answer fails
-- **Tolerance handling:** Different precision for fractions (0.02) vs. decimals (0.01)
+## Key Architecture Components
 
-### Worksheet JSON Schema
+**js/worksheet-loader.js** - Core orchestrator
+- Global state: `currentWorksheet`, `studentAnswers`, `questionStatus`
+- Manages entire worksheet lifecycle: load → render → validate → submit
+- Progress tracking via status badges and progress bar
+
+**js/mathlive-handler.js** - MathLive field manager
+- Registry pattern: `Map<fieldId, MathfieldElement>`
+- Registers 6 custom keyboards globally: KS3/KS4, Algebra, Quadratic, Calculus, Inequalities, Basic
+- Special handling: Dual-field mode for quadratic equations (synchronized keyboard toggles)
+- Visual feedback: Applies CSS classes to `<math-field>` elements
+
+**js/answer-checker.js** - Validation engine
+- 5 marking methods with LaTeX parsing:
+  - `solution_set`: Validates unordered roots (quadratics) - **triggers dual fields**
+  - `fraction_equivalence`: Decimal comparison with 0.02 tolerance
+  - `numeric_equal`: Numeric with configurable tolerance
+  - `solution_pair`: (x,y) coordinate validation
+  - `exact`: Normalized LaTeX string matching
+- Falls back to `answer.alt` array if primary fails
+
+## Worksheet JSON Schema
 
 ```json
 {
@@ -72,16 +85,16 @@ Interactive Math Revision Platform with arcade-style UI for UK curriculum studen
       "prompt_latex": "\\text{Question with } \\frac{LaTeX}{notation}",
       "answer": {
         "exact_latex": "1",      // For exact/numeric/fraction methods
-        "roots": [2, 3],         // For solution_set (triggers dual fields)
+        "roots": [2, 3],         // For solution_set (TRIGGERS DUAL FIELDS)
         "pair": [2, 3],          // For solution_pair method
-        "alt": ["1.0", "1/1"]    // Alternative formats (optional)
+        "alt": ["1.0", "1/1"]    // Alternative acceptable answers
       },
       "marking": {
-        "method": "numeric_equal|fraction_equivalence|solution_set|solution_pair|exact",
+        "method": "solution_set|fraction_equivalence|numeric_equal|solution_pair|exact",
         "tolerance": 0.01
       },
       "meta": {
-        "coefficients": { "a": 1, "b": -5, "c": 6 },  // Enables auto-compute
+        "coefficients": { "a": 1, "b": -5, "c": 6 },  // Enables auto-compute button
         "subtopic": "string",
         "difficulty": "easy|medium|difficult"
       }
@@ -90,120 +103,76 @@ Interactive Math Revision Platform with arcade-style UI for UK curriculum studen
 }
 ```
 
-**Critical:** `marking.method: "solution_set"` with `answer.roots: [x1, x2]` automatically triggers dual-field rendering (x₁ and x₂ inputs).
+**Critical Decision Point:** `marking.method: "solution_set"` + `answer.roots` array automatically creates dual input fields (x₁, x₂) instead of single field.
 
-## File Structure
+## Testing & Development
 
-```
-/
-├── index.html, arcade.html        # Arcade interfaces (worksheet selection)
-├── worksheet.html                 # Main worksheet player
-├── quadratic-demo.html            # Standalone graphing calculator
-├── prompt-builder.html            # Question prompt builder tool
-├── css/
-│   ├── styles.css                # Global styling
-│   ├── worksheet.css             # Worksheet + MathLive field styles
-│   └── arcade-theme.css          # Arcade-specific theme
-├── js/
-│   ├── worksheet-loader.js       # Core: worksheet loading, rendering, state
-│   ├── mathlive-handler.js       # Core: MathLive fields, keyboards, feedback
-│   ├── answer-checker.js         # Core: answer validation methods
-│   ├── katex-renderer.js         # LaTeX rendering utilities
-│   └── quadratic-plotter.js      # Graphing functionality
-├── worksheets/                   # Source worksheet JSON files
-└── public/                       # **Deployment mirror** (copy of root files)
+**Local testing:**
+```bash
+# Serve root directory with any static server (or open HTML directly)
+python3 -m http.server 8000
+# Open: http://localhost:8000/worksheet.html?id=quadratic-equations-compute-demo
 ```
 
-**Deployment:** The `/public/` directory mirrors root structure. Deploy either root or public/ to web server. All dependencies load via CDN (Tailwind, KaTeX, MathLive).
+**Quick feature test:** `worksheet.html?id=quadratic-equations-compute-demo` has all features (dual fields, auto-compute, keyboards)
 
-## Development Tasks
+**Adding worksheets:**
+1. Create `/worksheets/your-worksheet.json` following schema
+2. Test at `worksheet.html?id=your-worksheet`
+3. Copy changed files to `/public/` for deployment (or deploy root directly)
 
-### Testing Worksheets
-Open `worksheet.html?id={worksheet-id}` in browser (id = JSON filename without extension)
+**Extending marking methods:**
+- Add case to `AnswerChecker.check()` switch in `js/answer-checker.js`
+- Implement static method with signature: `check{MethodName}(studentAnswer, correctAnswer, tolerance)`
+- Use helpers: `parseNumeric()`, `parseFraction()` for LaTeX parsing
+- Return `{correct: boolean, message: string}`
 
-Example: `/worksheets/quadratic-equations-demo.json` → `worksheet.html?id=quadratic-equations-demo`
-
-**Quick test with all features:** `worksheet.html?id=quadratic-equations-compute-demo`
-
-### Adding New Worksheets
-
-1. Create JSON in `/worksheets/` following schema above
-2. Choose `marking.method` based on answer type:
-   - `solution_set`: Quadratic roots (triggers dual x₁/x₂ fields)
-   - `fraction_equivalence`: Fractions (handles multiple formats)
-   - `numeric_equal`: Numbers with tolerance
-   - `exact`: Algebraic expressions (LaTeX matching)
-3. For quadratics: add `meta.coefficients: {a, b, c}` to enable auto-compute button
-4. Open in browser to test
-
-### Adding New Marking Methods
-
-Extend `answer-checker.js`:
-1. Add case to `AnswerChecker.check()` switch statement
-2. Implement `static check{MethodName}(studentAnswer, correctAnswer, tolerance)`
-3. Use `this.parseNumeric()` or `this.parseFraction()` helpers for LaTeX parsing
-4. Return `{correct: boolean, message: string}`
-
-### Customizing Virtual Keyboards
-
-Edit keyboard methods in `mathlive-handler.js`:
-- `createKS3KS4Keyboard()`, `createAlgebraKeyboard()`, etc.
+**Customizing keyboards:**
+- Edit methods in `js/mathlive-handler.js` (e.g., `createKS3KS4Keyboard()`)
 - Each returns `{label, tooltip, rows: []}`
-- Rows contain button definitions: `{class, latex, label}` or `'[7]'` for numbers
-- See MathLive keyboard API: https://cortexjs.io/mathlive/guides/virtual-keyboards/
+- Button format: `{class, latex, label}` or `'[7]'` for digits
+- Docs: https://cortexjs.io/mathlive/guides/virtual-keyboards/
 
-To change which keyboard appears for a question type:
-- Modify keyboard assignment logic in `createMathField()` method
+## Technical Implementation Details
 
-## Styling Architecture
+**LaTeX Parsing Strategy:**
+- MathLive fields output LaTeX (e.g., `\frac{3}{4}`)
+- `answer-checker.js` normalizes both LaTeX and text formats (`3/4`)
+- Whitespace stripped, notation standardized before comparison
 
-**Arcade Theme:**
-- "Press Start 2P" font (Google Fonts) for retro gaming aesthetic
-- Purple gradient: `linear-gradient(135deg, #667eea 0%, #764ba2 100%)`
-- Gold accents: `#FFD700` (borders, badges, highlights)
-- Inline styles in `index.html` with high specificity to override Tailwind defaults
+**Dual-Field Quadratic System:**
+- `createDualFieldQuestion()` creates two separate MathfieldElement instances
+- Both share keyboard toggles (3 buttons per question)
+- Validation in `handleDualFieldAnswer()` checks both simultaneously
+- Both fields receive same visual feedback (.correct/.incorrect)
 
-**MathLive Visual Feedback:**
-- `.correct` class → green border (`#10b981`)
-- `.incorrect` class → red border (`#ef4444`)
-- Applied directly to `<math-field>` elements by `mathlive-handler.js:applyFeedback()`
-- CSS defined in `css/worksheet.css`
+**Auto-Compute Implementation:**
+- Triggered by presence of `meta.coefficients: {a, b, c}`
+- Calculates discriminant Δ = b² - 4ac
+- Applies quadratic formula: x = (-b ± √Δ) / 2a
+- Populates x₁ and x₂ fields (does NOT auto-check)
+
+**Styling Architecture:**
+- Arcade theme: "Press Start 2P" font, purple gradient (#667eea → #764ba2), gold accents (#FFD700)
+- MathLive feedback: `.correct` (green #10b981) / `.incorrect` (red #ef4444) borders
+- Tailwind CSS via CDN with inline overrides in index.html
 
 ## Debugging
 
-**Console Logs:**
-- MathLive handler logs field creation, value retrieval, and feedback application
-- Worksheet loader logs JSON fetch, question rendering, answer validation
+**Browser console logs:**
+- `mathlive-handler.js`: Field creation, getValue() calls, applyFeedback()
+- `worksheet-loader.js`: JSON fetch, question rendering, validation results
 
-**Browser DevTools:**
-- Inspect `<math-field>` elements to see current LaTeX value and CSS classes
-- Check `window.mathVirtualKeyboard.layouts` to verify registered keyboards
-- Examine global state: `currentWorksheet`, `studentAnswers`, `questionStatus`
+**DevTools inspection:**
+- `<math-field>` elements show LaTeX value attribute
+- `window.mathVirtualKeyboard.layouts` shows registered keyboards
+- Global state: `currentWorksheet`, `studentAnswers`, `questionStatus`
 
-## Key Technical Details
+## Dependencies
 
-**LaTeX Parsing Challenges:**
-- MathLive outputs LaTeX (e.g., `\frac{3}{4}`)
-- Answer checker must parse both LaTeX and text formats (e.g., `3/4`)
-- Normalization strips whitespace and standardizes notation before comparison
+All loaded via CDN (no build process):
+- Tailwind CSS (latest)
+- KaTeX v0.16.9
+- MathLive (latest from unpkg.com)
 
-**Dual Field Synchronization:**
-- Quadratic questions create two separate MathLive instances (x₁ and x₂)
-- Both fields controlled by same keyboard toggle buttons
-- Validation checks both fields simultaneously, applies feedback to both
-- Implementation in `createDualFieldQuestion()` and `handleDualFieldAnswer()`
-
-**Auto-Compute Feature:**
-- Requires `meta.coefficients: {a, b, c}` in question JSON
-- Calculates discriminant (b² - 4ac) and quadratic formula roots
-- Inserts calculated values into x₁ and x₂ fields
-- Does not automatically check answer (student must click "Check")
-
-## CDN Dependencies
-
-Static site loads all dependencies externally:
-- **Tailwind CSS:** Latest via CDN
-- **KaTeX:** v0.16.9 (CSS + JS)
-- **MathLive:** Latest from unpkg.com
-
-No build process, npm, or package.json required. Works with any static web server or file:// protocol.
+Works with any static web server or file:// protocol.
